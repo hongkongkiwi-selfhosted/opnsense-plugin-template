@@ -1,0 +1,5 @@
+OPNsense plugin {{TITLE}} ({{DESCRIPTION}}), with config.xml
+persistence, service controls, RBAC ACLs, syslog integration and a dashboard
+widget.
+
+WWW: https://github.com/hongkongkiwi-selfhosted/opnsense-os-{{PLUGIN}}

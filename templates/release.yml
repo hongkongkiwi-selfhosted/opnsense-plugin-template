@@ -1,0 +1,77 @@
+name: Test & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+      - name: PHP syntax
+        run: find src tests -name "*.php" -print0 2>/dev/null | xargs -0 -n1 php -l
+      - name: Shell syntax
+        run: |
+          for f in scripts/*.sh src/etc/rc.d/* src/etc/rc.syshook.d/start/*; do
+            [ -f "$f" ] || continue
+            sh -n "$f"
+          done
+
+  build-freebsd-pkg:
+    needs: [test-plugin]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build FreeBSD package
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.2"
+          usesh: true
+          run: sh ./scripts/build-pkg.sh
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: os-{{PLUGIN}}-pkg
+          path: dist/*.pkg
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-freebsd-pkg]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/os-{{PLUGIN}}-pkg/*
+
+  notify:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release]
+    uses: hongkongkiwi-selfhosted/ci-workflows/.github/workflows/notify-catalog.yml@main
+    secrets: inherit
